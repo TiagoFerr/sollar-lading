@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Heliora — protótipo 3D do hero</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#F5F7FA;color:#14212B;font-family:'Inter',system-ui,sans-serif}
+  #stage{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 30%,#FFFFFF 0%,#F5F7FA 55%,#E3EAF0 100%)}
+  canvas{display:block;width:100%;height:100%}
+  .hud{position:fixed;left:24px;top:24px;max-width:340px;display:flex;flex-direction:column;gap:14px}
+  .hud h1{margin:0;font-family:'Inter Tight',sans-serif;font-weight:700;font-size:34px;line-height:1.08;letter-spacing:-.02em;color:#0F3D56}
+  .hud p{margin:0;font-size:15px;line-height:1.5;color:#33444F}
+  .card{background:#fff;border:1px solid #DCE4EA;border-radius:16px;padding:14px 18px;display:flex;gap:24px}
+  .card b{display:block;font-family:'Inter Tight',sans-serif;font-size:30px;line-height:1;color:#FF7A1A}
+  .card span{font-size:13px;color:#4A5B68}
+  .steps{position:fixed;left:24px;bottom:24px;right:24px;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
+  .step{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500;color:#4A5B68;transition:color .3s}
+  .step i{width:26px;height:26px;border-radius:50%;background:#C3D0DA;color:#fff;font-style:normal;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;transition:background .3s}
+  .step.on{color:#0F3D56}.step.on i{background:#0F3D56}
+  .ctrl{margin-left:auto;display:flex;align-items:center;gap:12px}
+  .ctrl button{min-height:44px;padding:0 20px;border-radius:999px;border:2px solid #0F3D56;background:#fff;color:#0F3D56;font:600 14px 'Inter',sans-serif;cursor:pointer}
+  .ctrl input{width:220px;accent-color:#FF7A1A}
+  .badge{position:fixed;right:24px;top:24px;background:#0F3D56;color:#fff;border-radius:16px;padding:12px 18px;opacity:0;transition:opacity .5s}
+  .badge b{display:block;font-family:'Inter Tight',sans-serif;font-size:36px;line-height:1;color:#FF7A1A}
+  .badge span{font-size:14px;font-weight:600}.badge small{display:block;font-size:12px;color:#C3D0DA}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div class="hud">
+  <h1>Seu telhado produz. Sua conta de luz encolhe.</h1>
+  <p>Veja a energia sair do painel, passar pelo inversor e acender a casa.</p>
+  <div class="card"><div><b id="kw">0,0</b><span>kW produzidos</span></div><div><b id="atend">0%</b><span>da casa atendida</span></div></div>
+</div>
+<div class="badge" id="badge"><b>−92%</b><span>na conta de luz</span><small>Exemplo ilustrativo</small></div>
+<div class="steps">
+  <div class="step" id="s1"><i>1</i>Os painéis captam o sol</div>
+  <div class="step" id="s2"><i>2</i>O inversor converte</div>
+  <div class="step" id="s3"><i>3</i>A casa consome</div>
+  <div class="ctrl"><button id="play" type="button">Pausar</button><label for="tl" style="font-size:13px;color:#4A5B68">Linha do tempo (simula a rolagem)</label><input id="tl" type="range" min="0" max="13" step="0.01" value="0"></div>
+</div>
+<script src="three.min.js"></script>
+<script>
+(function(){
+const T=13, reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const PET=0x0F3D56, SOL=0xFF7A1A, GELO=0xF5F7FA;
+THREE.ColorManagement.legacyMode=false;
+const stage=document.getElementById('stage');
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
+renderer.outputEncoding=THREE.sRGBEncoding;
+stage.appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(36,1,0.1,100);
+
+scene.add(new THREE.HemisphereLight(0xFFFFFF,0xC9D5DE,0.9));
+const sunLight=new THREE.DirectionalLight(0xFFE2C4,0.9); scene.add(sunLight);
+
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+const std=(c,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.7,metalness:.05},o||{}));
+function box(w,h,d,mat,x,y,z,parent){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);(parent||house).add(m);return m}
+
+const house=new THREE.Group(); scene.add(house);
+
+/* chão */
+const ground=new THREE.Mesh(new THREE.CircleGeometry(11,64),std(0xE3EAF0,{roughness:1}));
+ground.rotation.x=-Math.PI/2; ground.position.y=-0.21; scene.add(ground);
+
+/* estrutura */
+const wallMat=std(GELO), petMat=std(PET), inner=std(0xE8EEF3);
+box(8.4,.2,6.4,std(0xC9D5DE),0,-.1,0);
+box(8.0,3,.2,inner,0,1.5,-3);                       // fundo
+box(.2,3,6,wallMat,-4,1.5,0);                       // esquerda
+box(.2,3,6,std(GELO,{transparent:true,opacity:.28}),4,1.5,0); // direita (corte)
+box(.28,.12,6.2,petMat,-4,3.06,0); box(.28,.12,6.2,petMat,4,3.06,0);
+box(8.2,.12,.28,petMat,0,3.06,-3);
+
+/* telhado */
+const a=Math.atan(0.5), RIDGE=4.3, RZ=-0.2, L=2.95;
+const pt=(u,side)=>new THREE.Vector3(0,RIDGE-u*Math.sin(a),RZ+side*u*Math.cos(a));
+[1,-1].forEach(side=>{
+  const m=new THREE.Mesh(new THREE.BoxGeometry(8.8,.14,L+(side<0?.25:0)),petMat);
+  const c=pt((L+(side<0?.25:0))/2,side), n=new THREE.Vector3(0,Math.cos(a),side*Math.sin(a));
+  m.position.copy(c).addScaledVector(n,-.07); m.rotation.x=side*a; house.add(m);
+});
+const tri=new THREE.Shape(); tri.moveTo(3.0,3.0); tri.lineTo(-2.4,3.0); tri.lineTo(0.2,4.3); tri.closePath();
+[-1,1].forEach(s=>{const g=new THREE.Mesh(new THREE.ShapeGeometry(tri),std(PET,{side:THREE.DoubleSide}));g.rotation.y=Math.PI/2;g.position.x=s*3.98;house.add(g)});
+
+/* painéis solares */
+function panelTex(){
+  const c=document.createElement('canvas'); c.width=256; c.height=128; const g=c.getContext('2d');
+  g.fillStyle='#0A2A3D'; g.fillRect(0,0,256,128); g.strokeStyle='rgba(160,210,235,.55)'; g.lineWidth=2;
+  for(let i=0;i<=6;i++){g.beginPath();g.moveTo(i*256/6,0);g.lineTo(i*256/6,128);g.stroke()}
+  for(let j=0;j<=3;j++){g.beginPath();g.moveTo(0,j*32);g.lineTo(256,j*32);g.stroke()}
+  g.strokeStyle='#8CC8E6'; g.lineWidth=6; g.strokeRect(0,0,256,128);
+  const t=new THREE.CanvasTexture(c); t.encoding=THREE.sRGBEncoding; t.anisotropy=4; return t;
+}
+const pTex=panelTex(), panels=[];
+[0.85,2.0].forEach((u,r)=>[-2.7,-0.9,0.9,2.7].forEach((x,i)=>{
+  const mat=new THREE.MeshStandardMaterial({map:pTex,roughness:.25,metalness:.35,emissive:0x7CC4E8,emissiveIntensity:0});
+  const m=new THREE.Mesh(new THREE.BoxGeometry(1.7,.06,1.0),mat);
+  const n=new THREE.Vector3(0,Math.cos(a),Math.sin(a));
+  m.position.copy(pt(u,1)).addScaledVector(n,.1); m.position.x=x; m.rotation.x=a; house.add(m);
+  panels.push({mat,start:.2+.18*(r*4+i)*.55});
+}));
+
+/* inversor (quadro de energia) com tela */
+const inv=box(.3,1.1,.5,petMat,-3.78,1.3,.3);
+const sc=document.createElement('canvas'); sc.width=128; sc.height=96; const sg=sc.getContext('2d');
+const scTex=new THREE.CanvasTexture(sc); scTex.encoding=THREE.sRGBEncoding;
+const screen=new THREE.Mesh(new THREE.PlaneGeometry(.26,.2),new THREE.MeshBasicMaterial({map:scTex}));
+screen.rotation.y=Math.PI/2; screen.position.set(-3.62,1.65,.3); house.add(screen);
+const meter=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,.04,24),std(GELO)); meter.rotation.z=Math.PI/2; meter.position.set(-3.62,1.15,.3); house.add(meter);
+const led=new THREE.Mesh(new THREE.SphereGeometry(.035,12,12),new THREE.MeshStandardMaterial({color:0x333333,emissive:SOL,emissiveIntensity:0})); led.position.set(-3.62,.82,.3); house.add(led);
+function drawScreen(kw){sg.fillStyle='#0A2A3D';sg.fillRect(0,0,128,96);sg.fillStyle='#FF7A1A';sg.font='700 44px Inter Tight, sans-serif';sg.textAlign='center';sg.fillText(kw.toFixed(1).replace('.',','),64,56);sg.fillStyle='#fff';sg.font='500 18px Inter, sans-serif';sg.fillText('kW',64,84);scTex.needsUpdate=true}
+
+/* aparelhos */
+const glows=[]; // {start, apply(k)}
+function emissiveMat(base,em,ei){return new THREE.MeshStandardMaterial({color:base,roughness:.5,emissive:em,emissiveIntensity:ei||0})}
+// TV
+box(1.9,.5,.6,std(0xC9D5DE),-2.6,.25,-2.55);
+box(1.5,.85,.1,std(0x14212B),-2.6,.95,-2.55);
+const tvMat=emissiveMat(0x14212B,0x2F6F93,0); const tv=new THREE.Mesh(new THREE.PlaneGeometry(1.35,.72),tvMat); tv.position.set(-2.6,.95,-2.49); house.add(tv);
+const tvSun=new THREE.Mesh(new THREE.CircleGeometry(.14,24),new THREE.MeshBasicMaterial({color:SOL,transparent:true,opacity:0})); tvSun.position.set(-2.6,.98,-2.48); house.add(tvSun);
+glows.push({start:7.0,apply:k=>{tvMat.emissiveIntensity=k*1.1;tvSun.material.opacity=k}});
+// Máquina de lavar
+box(.95,.95,.8,std(GELO),-.4,.475,-2.5);
+const door=new THREE.Mesh(new THREE.CylinderGeometry(.3,.3,.05,28),emissiveMat(0xDDE6ED,0x7CC4E8,0)); door.rotation.x=Math.PI/2; door.position.set(-.4,.45,-2.07); house.add(door);
+const drum=box(.36,.06,.02,std(0x0F3D56),-.4,.45,-2.04); drum.visible=true;
+glows.push({start:7.6,apply:k=>{door.material.emissiveIntensity=k*1.2}});
+// Geladeira
+box(.95,2.0,.8,std(0xF1F4F7),1.2,1.0,-2.5); box(.95,.03,.02,petMat,1.2,1.35,-2.09);
+box(.05,.4,.04,petMat,1.55,1.7,-2.08); box(.05,.4,.04,petMat,1.55,.9,-2.08);
+const fridgeGlow=emissiveMat(0xDCEBF5,0x7CC4E8,0); const fg=new THREE.Mesh(new THREE.PlaneGeometry(.8,1.8),fridgeGlow); fg.position.set(1.2,1.0,-2.085); house.add(fg);
+const fled=new THREE.Mesh(new THREE.SphereGeometry(.04,10,10),emissiveMat(0x333333,SOL,0)); fled.position.set(.95,1.85,-2.07); house.add(fled);
+glows.push({start:8.2,apply:k=>{fridgeGlow.emissiveIntensity=k*.6;fled.material.emissiveIntensity=k*2}});
+// Ar-condicionado
+box(1.3,.4,.28,std(GELO),-.4,2.1,-2.85); box(1.1,.04,.02,petMat,-.4,2.0,-2.7);
+const acMat=emissiveMat(0xDDE6ED,0x7CC4E8,0); const ac=new THREE.Mesh(new THREE.PlaneGeometry(1.1,.05),acMat); ac.position.set(-.4,2.0,-2.69); house.add(ac);
+const air=[]; for(let i=0;i<5;i++){const m=new THREE.Mesh(new THREE.SphereGeometry(.04,8,8),new THREE.MeshBasicMaterial({color:0x7CC4E8,transparent:true,opacity:0}));house.add(m);air.push(m)}
+glows.push({start:6.4,apply:k=>{acMat.emissiveIntensity=k*1.5;air.forEach(m=>m.material.opacity=k*.8)}});
+// Janela
+box(1.4,1.1,.04,std(0xCFE6F2,{emissive:0xCFE6F2,emissiveIntensity:.35}),2.95,1.7,-2.88);
+[[1.5,.06,.06,2.95,2.26],[1.5,.06,.06,2.95,1.14],[.06,1.1,.06,2.25,1.7],[.06,1.1,.06,3.65,1.7],[.06,1.1,.06,2.95,1.7],[1.4,.05,.06,2.95,1.7]].forEach(f=>box(f[0],f[1],f[2],petMat,f[3],f[4],-2.86));
+// Lâmpadas pendentes
+const lamps=[-2.6,2.0].map((x,i)=>{
+  box(.02,.6,.02,petMat,x,2.3,-2.6);
+  const b=new THREE.Mesh(new THREE.SphereGeometry(.13,16,16),emissiveMat(0xFFFFFF,0xFFB070,0)); b.position.set(x,1.95,-2.6); house.add(b);
+  const l=new THREE.PointLight(0xFFA860,0,3.2); l.position.copy(b.position); house.add(l);
+  const g={start:5.2+i*.5,apply:k=>{b.material.emissiveIntensity=k*1.6;l.intensity=k*1.1}}; glows.push(g); return b;
+});
+// Carregador (lado de fora)
+box(.3,.6,.22,petMat,4.25,1.0,-1.2); const cled=new THREE.Mesh(new THREE.SphereGeometry(.05,10,10),emissiveMat(0x333333,SOL,0)); cled.position.set(4.25,1.2,-1.08); house.add(cled);
+glows.push({start:8.8,apply:k=>{cled.material.emissiveIntensity=k*2.2}});
+
+/* cabos */
+const cableMat=std(PET,{roughness:.6});
+const cables=[];
+function addCable(pts,start,nPart){
+  const path=new THREE.CurvePath();
+  for(let i=0;i<pts.length-1;i++) path.add(new THREE.LineCurve3(new THREE.Vector3(...pts[i]),new THREE.Vector3(...pts[i+1])));
+  const tube=new THREE.Mesh(new THREE.TubeGeometry(path,Math.max(8,pts.length*10),.045,8,false),cableMat); house.add(tube);
+  const parts=[]; for(let i=0;i<nPart;i++){const p=new THREE.Mesh(sphereG,partMat.clone());house.add(p);parts.push(p)}
+  cables.push({path,start,parts,len:path.getLength()});
+}
+const sphereG=new THREE.SphereGeometry(.085,10,10);
+const partMat=new THREE.MeshBasicMaterial({color:SOL,transparent:true});
+addCable([[-3.55,3.22,2.05],[-3.55,2.7,2.05],[-3.55,2.7,.3],[-3.62,2.7,.3],[-3.62,1.86,.3]],1.0,6);
+addCable([[-3.62,1.0,.3],[-3.3,1.0,.3],[-3.3,1.0,-1.85]],3.2,5);
+addCable([[-3.3,1.0,-1.85],[-3.3,2.65,-1.85],[-3.3,2.65,-2.85],[2.6,2.65,-2.85]],4.0,10);
+addCable([[-3.3,1.0,-1.85],[-3.3,.06,-1.85],[3.6,.06,-1.85],[4.0,.06,-1.6],[4.25,.06,-1.3],[4.25,.7,-1.2]],4.0,12);
+[[-2.6,5.2],[2.0,5.7]].forEach(([x,s])=>addCable([[x,2.65,-2.85],[x,2.65,-2.6],[x,2.0,-2.6]],s-.6,3));
+addCable([[-.4,2.65,-2.85],[-.4,2.3,-2.85]],6.0,2);
+
+/* sol */
+function glowTex(){const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');const r=g.createRadialGradient(64,64,6,64,64,64);r.addColorStop(0,'rgba(255,170,90,.95)');r.addColorStop(.4,'rgba(255,122,26,.35)');r.addColorStop(1,'rgba(255,122,26,0)');g.fillStyle=r;g.fillRect(0,0,128,128);return new THREE.CanvasTexture(c)}
+const sunG=new THREE.Group(); scene.add(sunG);
+const sunBall=new THREE.Mesh(new THREE.SphereGeometry(.6,32,32),new THREE.MeshBasicMaterial({color:SOL})); sunG.add(sunBall);
+const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex(),transparent:true,depthWrite:false})); halo.scale.set(4.2,4.2,1); sunG.add(halo);
+const rays=new THREE.Group(); sunG.add(rays);
+for(let i=0;i<12;i++){const r=new THREE.Mesh(new THREE.BoxGeometry(.09,.5,.02),new THREE.MeshBasicMaterial({color:SOL}));const ang=i/12*Math.PI*2;r.position.set(Math.cos(ang)*1.05,Math.sin(ang)*1.05,0);r.rotation.z=ang-Math.PI/2;rays.add(r)}
+/* feixes sol → painéis */
+const beams=[]; [[-2.7,0],[0,1],[2.7,0]].forEach(([x,r])=>{
+  const g=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);
+  const l=new THREE.Line(g,new THREE.LineDashedMaterial({color:SOL,dashSize:.22,gapSize:.2,transparent:true,opacity:.8})); scene.add(l); beams.push({l,x,u:r?2.0:.85});
+});
+
+/* tamanho / câmera */
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+addEventListener('resize',resize); resize();
+
+/* tempo */
+const qt=new URLSearchParams(location.search).get('t');
+let t=qt!==null?parseFloat(qt):(reduce?9.5:0), playing=!reduce&&qt===null, last=performance.now();
+const tl=document.getElementById('tl'), playBtn=document.getElementById('play');
+tl.addEventListener('input',()=>{t=parseFloat(tl.value);playing=false;playBtn.textContent='Continuar'});
+playBtn.addEventListener('click',()=>{playing=!playing;playBtn.textContent=playing?'Pausar':'Continuar'});
+if(!playing){playBtn.textContent='Continuar';tl.value=t}
+const elKw=document.getElementById('kw'),elAt=document.getElementById('atend'),badge=document.getElementById('badge'),s1=document.getElementById('s1'),s2=document.getElementById('s2'),s3=document.getElementById('s3');
+let hudClock=0;
+const tmpA=new THREE.Vector3(),tmpB=new THREE.Vector3();
+
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000); last=now;
+  if(playing){t+=dt;if(t>=T)t=0;tl.value=t}
+  const fade=t>T-1?clamp(T-t,0,1):1;
+  const on=s=>smooth((t-s)/.5)*fade;
+  const clock=now/1000;
+
+  // câmera: balanço suave
+  const az=reduce?0.18:Math.sin(clock*.25)*.32+.1;
+  camera.position.set(Math.sin(az)*16.5,4.4+Math.sin(clock*.2)*.25,Math.cos(az)*16.5);
+  camera.lookAt(0,2.7,0);
+
+  // sol
+  sunG.position.set(-1.8+Math.sin(clock*.3)*.4,7.2+Math.sin(clock*.8)*.12,2.0);
+  sunLight.position.copy(sunG.position); sunLight.target.position.set(0,2,0); sunLight.target.updateMatrixWorld();
+  rays.quaternion.copy(camera.quaternion); if(!reduce) rays.rotateZ(clock*.35);
+  halo.scale.setScalar(4.2+(reduce?0:Math.sin(clock*2)*.25));
+
+  // feixes
+  beams.forEach(b=>{
+    const p=pt(b.u,1); tmpA.set(b.x,p.y+.12,p.z); tmpB.copy(sunG.position);
+    b.l.geometry.setFromPoints([tmpB,tmpA]); b.l.computeLineDistances();
+    b.l.material.dashOffset=reduce?0:-clock*.9; b.l.material.opacity=.8;
+  });
+
+  // painéis
+  let avg=0; panels.forEach(p=>{const k=on(p.start);p.mat.emissiveIntensity=k*.55;avg+=k}); avg/=panels.length;
+  // aparelhos
+  glows.forEach(g=>g.apply(on(g.start)));
+  led.material.emissiveIntensity=on(1.6)*2;
+  // partículas de energia nos cabos
+  cables.forEach(c=>{const k=on(c.start);c.parts.forEach((p,i)=>{
+    const u=((t*.35+i/c.parts.length)%1+1)%1; c.path.getPointAt(u,p.position);
+    p.material.opacity=k; p.visible=k>.01; p.scale.setScalar(.7+.5*k)})});
+  // ar do AC
+  air.forEach((m,i)=>{const u=((clock*.6+i/5)%1);m.position.set(-.8+i*.2,1.95-u*.9,-2.55+u*.5)});
+  // tambor
+  drum.rotation.z=clock*3*on(7.6);
+
+  // HUD (a cada ~100 ms)
+  hudClock+=dt;
+  if(hudClock>.1){hudClock=0;
+    const kw=4.8*avg*fade; drawScreen(kw); elKw.textContent=kw.toFixed(1).replace('.',',');
+    const used=Math.round(100*(on(5.2)*.15+on(6.4)*.25+on(7.0)*.15+on(7.6)*.15+on(8.2)*.2+on(8.8)*.1));
+    elAt.textContent=used+'%'; badge.style.opacity=t>10.2&&t<T-.5?1:0;
+    s1.classList.toggle('on',t>.2); s2.classList.toggle('on',t>1.6); s3.classList.toggle('on',t>5.0);
+  }
+  renderer.render(scene,camera);
+  requestAnimationFrame(frame);
+}
+drawScreen(0);
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

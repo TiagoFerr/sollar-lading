@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ice: #F5F7FA;
+  --color-petrol: #0F3D56;
+  --color-sun: #FF7A1A;
+  --color-ink: #14212B;
+  --font-display: var(--font-inter-tight), system-ui, sans-serif;
+  --font-body: var(--font-inter), system-ui, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-ice);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
