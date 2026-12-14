@@ -9,12 +9,12 @@ export function Hero() {
   const { content } = useProfile();
   return (
     <section id="hero" className="relative flex min-h-[100svh] items-start overflow-hidden bg-night md:items-center">
-      {/* fundo: jardim ao entardecer, folhagem e luzes desfocadas (só CSS, não pesa) */}
+      {/* fundo: cidade ao entardecer, luzes de janelas e postes desfocadas (só CSS, não pesa) */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden bg-[radial-gradient(ellipse_at_65%_40%,#14485a_0%,#0c3347_45%,#082433_100%)]">
-        <span className="absolute -right-24 top-[-6rem] h-[28rem] w-[28rem] rounded-full bg-[#1d6a55]/40 blur-3xl" />
-        <span className="absolute right-[18%] top-[12%] h-72 w-72 rounded-full bg-[#2f7d4f]/25 blur-3xl" />
-        <span className="absolute -bottom-24 right-[-4rem] h-[26rem] w-[34rem] rounded-full bg-[#134a3a]/60 blur-3xl" />
-        <span className="absolute bottom-[8%] left-[38%] h-64 w-64 rounded-full bg-[#1b5a45]/40 blur-3xl" />
+        <span className="absolute -right-24 top-[-6rem] h-[28rem] w-[28rem] rounded-full bg-[#2a6f95]/35 blur-3xl" />
+        <span className="absolute right-[18%] top-[12%] h-72 w-72 rounded-full bg-[#3b5f9a]/25 blur-3xl" />
+        <span className="absolute -bottom-24 right-[-4rem] h-[26rem] w-[34rem] rounded-full bg-[#16465c]/60 blur-3xl" />
+        <span className="absolute bottom-[8%] left-[38%] h-64 w-64 rounded-full bg-[#245e7a]/40 blur-3xl" />
         <span className="absolute right-[12%] top-[20%] h-10 w-10 rounded-full bg-sun/50 blur-xl" />
         <span className="absolute right-[34%] top-[8%] h-6 w-6 rounded-full bg-sun/40 blur-lg" />
         <span className="absolute bottom-[22%] right-[6%] h-8 w-8 rounded-full bg-ice/30 blur-lg" />

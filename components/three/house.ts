@@ -434,7 +434,7 @@ export function buildHouse(surfaces: Surfaces, lowPower = false): House {
     { text: "Inversor", pos: new THREE.Vector3(5.22, 2.0, -0.4), start: 1.6, k: 0, dy: -30 },
     { text: "Medidor", pos: new THREE.Vector3(5.22, 1.0, -0.55), start: 1.6, k: 0, dy: 0 },
     { text: "Quadro elétrico", pos: new THREE.Vector3(5.22, 0.3, -0.55), start: 3.0, k: 0, dy: 30 },
-    { text: "Rede elétrica", pos: new THREE.Vector3(7.6, 7.0, -0.55), start: 0, k: 0 },
+    { text: "Rede elétrica", pos: new THREE.Vector3(7.0, 7.0, -2.2), start: 0, k: 0 },
   ];
 
   const partGeom = new THREE.SphereGeometry(0.09, 8, 8);
@@ -513,7 +513,7 @@ export function buildHouse(surfaces: Surfaces, lowPower = false): House {
     const az = 1.0; // ~41° à direita da frente
     const dist = portrait ? 18 / aspect : Math.max(24, 19 / aspect);
     const height = dist * 0.6;
-    const shift = aspect > 1.15 ? Math.min(8, 0.138 * dist * aspect) : 0; // casa à direita do texto, proporcional à largura
+    const shift = aspect > 1.15 ? Math.min(9.5, 0.152 * dist * aspect) : 0; // casa à direita do texto, proporcional à largura
     rightV.set(Math.cos(az), 0, -Math.sin(az));
     const tx = -rightV.x * shift;
     const tz = -rightV.z * shift;
