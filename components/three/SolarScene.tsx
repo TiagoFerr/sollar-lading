@@ -1,45 +1,48 @@
 "use client";
 
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Vector3, type PerspectiveCamera } from "three";
+import type { PerspectiveCamera } from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { buildCity } from "./city";
 import { buildHouse, CYCLE, GRID_ATTACH } from "./house";
-import { buildSky } from "./sky";
+import { createLabels } from "./labels";
+import { createFrameWatch } from "./quality";
+import { createSkyReflection } from "./sky";
 import { createSurfaces } from "./surfaces";
 
-/** Opções de diagnóstico via URL: ?notex, ?noshadow, ?perf (expõe o renderer para medir). */
+/** Opções de diagnóstico via URL: ?notex e ?perf (expõe o renderer para medir). */
 function debugFlags() {
-  if (typeof window === "undefined") return new URLSearchParams();
   return new URLSearchParams(window.location.search);
 }
 
-const v = new Vector3();
-
-function Rig({ reduce }: { reduce: boolean }) {
-  const { camera, scene, gl, invalidate } = useThree();
+function Rig({ reduce, active }: { reduce: boolean; active: boolean }) {
+  const { camera, scene, gl, invalidate, setDpr } = useThree();
   const parts = useMemo(() => {
     const surfaces = createSurfaces();
-    return {
-      surfaces,
-      house: buildHouse(surfaces, true /* sem sombras: o ganho de fps vale mais que o detalhe */),
-      city: buildCity(surfaces, GRID_ATTACH),
-      sky: buildSky(),
-    };
+    return { surfaces, house: buildHouse(surfaces), city: buildCity(surfaces, GRID_ATTACH) };
   }, []);
   const controlsRef = useRef<OrbitControls | null>(null);
-  const labelsRef = useRef<HTMLDivElement[]>([]);
+  const labelsRef = useRef<ReturnType<typeof createLabels> | null>(null);
   const free = useMemo(() => ({ on: false }), []);
-  const timeline = useMemo(() => ({ t: reduce ? 9.5 : 0 }), [reduce]);
+  const timeline = useMemo(() => ({ t: reduce ? 10.5 : 0, clock: 0 }), [reduce]);
+  const isTooSlow = useMemo(() => createFrameWatch(), []);
 
   useEffect(() => {
-    const { surfaces, house, city, sky } = parts;
+    const { surfaces, house, city } = parts;
     scene.add(city.root, house.root);
-    gl.toneMappingExposure = 1.35;
-    const env = sky.environment(gl);
-    scene.environment = env;
+    gl.toneMappingExposure = 1.1;
+    const sky = createSkyReflection(gl);
+    scene.environment = sky.texture;
     scene.environmentIntensity = 0.7;
+    /* nada que projeta sombra se mexe: o mapa é desenhado uma vez e reaproveitado em todos os quadros */
+    const bakeShadows = () => {
+      gl.shadowMap.autoUpdate = false;
+      gl.shadowMap.needsUpdate = true;
+      invalidate();
+    };
+    bakeShadows();
+    gl.domElement.addEventListener("webglcontextrestored", bakeShadows);
     /* arrastar com o mouse (ou o dedo) gira a casa; sem zoom nem pan, para não brigar com a rolagem */
     const controls = new OrbitControls(camera, gl.domElement);
     controls.enableZoom = false;
@@ -58,66 +61,51 @@ function Rig({ reduce }: { reduce: boolean }) {
     controls.addEventListener("end", () => (gl.domElement.style.cursor = "grab"));
     controls.addEventListener("change", () => invalidate());
     controlsRef.current = controls;
-    /* etiquetas: elementos HTML posicionados a cada quadro sobre os pontos 3D */
     const host = gl.domElement.parentElement;
     const narrow = window.matchMedia("(max-width: 767px)").matches;
-    const els = narrow || !host ? [] : house.labels.map((l) => {
-      const el = document.createElement("div");
-      el.style.cssText = "position:absolute;left:0;top:0;display:flex;align-items:center;gap:6px;pointer-events:none;opacity:0;will-change:transform";
-      el.innerHTML = `<span style="width:9px;height:9px;border-radius:9999px;background:var(--color-sun);box-shadow:0 0 0 3px rgb(255 122 26 / .3)"></span><span style="width:18px;height:1px;background:var(--color-sun)"></span><span style="font:500 13px var(--font-body),system-ui,sans-serif;color:var(--color-ice);background:rgb(10 42 61 / .85);border:1px solid rgb(255 122 26 / .6);border-radius:9999px;padding:3px 10px;white-space:nowrap">${l.text}</span>`;
-      host.appendChild(el);
-      return el;
-    });
-    labelsRef.current = els;
+    const labels = narrow || !host ? null : createLabels(host, house.labels);
+    labelsRef.current = labels;
     let alive = true;
     const flags = debugFlags();
     if (flags.has("perf")) (window as unknown as { __gl?: unknown }).__gl = gl;
     if (!flags.has("notex")) surfaces.load().then(() => alive && invalidate());
     return () => {
       alive = false;
+      gl.domElement.removeEventListener("webglcontextrestored", bakeShadows);
       controls.dispose();
-      labelsRef.current.forEach((e) => e.remove());
-      labelsRef.current = [];
       controlsRef.current = null;
+      labels?.dispose();
+      labelsRef.current = null;
       scene.remove(city.root, house.root);
       scene.environment = null;
-      env.dispose();
+      sky.dispose();
       house.dispose();
       city.dispose();
-      sky.dispose();
       surfaces.dispose();
     };
   }, [parts, scene, gl, invalidate, camera, free]);
 
   // limita a 30 fps: metade do trabalho da GPU, imperceptível numa cena lenta
   useEffect(() => {
-    if (reduce) return;
+    if (reduce || !active) return;
     const id = window.setInterval(() => invalidate(), 33);
     return () => window.clearInterval(id);
-  }, [reduce, invalidate]);
+  }, [reduce, active, invalidate]);
 
   useFrame((state, dt) => {
     if (!reduce) {
-      timeline.t += Math.min(dt, 0.05);
-      if (timeline.t >= CYCLE) timeline.t = 0;
+      const step = Math.min(dt, 0.05);
+      timeline.clock += step;
+      timeline.t = (timeline.t + step) % CYCLE;
+      if (isTooSlow(dt * 1000)) setDpr(1); // aparelho fraco: troca nitidez por fluidez
     }
-    parts.house.update({ t: timeline.t, clock: state.clock.elapsedTime, camera: camera as PerspectiveCamera, reduce, freeCam: free.on });
+    parts.house.update({ ...timeline, camera: camera as PerspectiveCamera, reduce, freeCam: free.on });
     const c = controlsRef.current;
     if (c) {
       if (!free.on) c.target.copy(parts.house.target);
       c.update();
     }
-    const els = labelsRef.current;
-    if (els.length) {
-      const size = state.size;
-      parts.house.labels.forEach((l, i) => {
-        v.copy(l.pos).project(camera);
-        const x = (v.x * 0.5 + 0.5) * size.width;
-        const y = (-v.y * 0.5 + 0.5) * size.height;
-        els[i].style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translateY(calc(-50% + ${l.dy ?? 0}px))`;
-        els[i].style.opacity = String(l.k);
-      });
-    }
+    labelsRef.current?.update(camera, state.size);
   });
   return null;
 }
@@ -130,16 +118,15 @@ export default function SolarScene({ active = true }: { active?: boolean }) {
 
   return (
     <Canvas
-      shadows={false}
-      dpr={1}
+      shadows="percentage"
+      dpr={[1, 1.5]}
       frameloop={frameloop}
-      camera={{ fov: 38, near: 0.1, far: 300, position: [3, 4.4, 18] }}
+      camera={{ fov: 38, near: 1, far: 160, position: [3, 4.4, 18] }}
       gl={{ antialias: true }}
       aria-label="Casa com painéis solares num bairro: a energia sai do telhado, passa pelo inversor e alimenta os aparelhos"
       className="h-full w-full"
     >
-      <Rig reduce={reduce} />
+      <Rig reduce={reduce} active={active} />
     </Canvas>
   );
 }
-
