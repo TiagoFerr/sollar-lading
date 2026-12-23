@@ -7,7 +7,7 @@
 | # | Tarefa | Status |
 |---|--------|--------|
 | 1 | Base do projeto | concluída |
-| 2 | Cálculo do simulador | pendente |
+| 2 | Cálculo do simulador | concluída |
 | 3 | Orçamento no servidor | pendente |
 | 4 | Perfis e conteúdo | adiantada no PR #1 (falta conferir contra `tarefa-4.md`) |
 | 5 | Seções da página | parcial: cabeçalho e hero prontos |
